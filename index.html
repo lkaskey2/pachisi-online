@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pachisi Online</title>
+<meta name="description" content="Play the classic cross-and-circle race game with friends, each on your own phone.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700&family=Yatra+One&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c4448;--deep:#07302f;--ink:#fff6e3;--soft:#b9d8d2;--cloth:#fff0d2;--dark:#2a1a1f;--pink:#ff5d73}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100dvh;background:var(--bg) radial-gradient(circle at 50% 30%,#14666a,#0c4448 60%,#07302f);background-attachment:fixed;color:var(--ink);font:17px/1.45 Mukta,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;align-items:center;gap:8px;max-width:1160px;margin:auto;padding:8px 16px}
+h1{font:400 30px/1.1 "Yatra One",Georgia,serif;margin:0;flex:1}
+h2{font:400 25px/1.15 "Yatra One",Georgia,serif;margin:0}
+main{display:grid;gap:14px;max-width:1160px;margin:auto;padding:0 10px 24px}
+#board{display:block;width:min(100%,calc(100dvh - 250px));min-width:min(100%,320px);margin:auto;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#panel{display:grid;gap:12px;align-content:start;width:100%;max-width:520px;margin:auto;padding:0 6px}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1fr) 340px;align-items:center;gap:32px;padding:0 24px 24px}#board{width:min(100%,calc(100dvh - 90px))}}
+button,input{font:600 17px/1.2 Mukta,system-ui,sans-serif;min-height:48px;border-radius:12px;border:0;padding:10px 16px}
+button{cursor:pointer;background:#1c6d70;color:var(--ink)}
+button.go{background:var(--pink);color:#2b0710;font-weight:700;font-size:19px;box-shadow:0 4px 0 #a92b40}
+button.go:active{transform:translateY(3px);box-shadow:0 1px 0 #a92b40}
+button.sm{min-height:44px;padding:8px 14px;font-size:16px}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input{width:100%;background:var(--cloth);color:var(--dark)}
+label{display:grid;gap:4px;font-weight:600}
+p{margin:0}.soft{color:var(--soft);font-size:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 auto}
+.join{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#code{text-transform:uppercase}
+.code{font:400 42px/1 "Yatra One",Georgia,serif;letter-spacing:.08em}
+.seat{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #ffffff26;min-height:56px}
+.seat b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--cloth);flex:none}
+#dice{display:flex;align-items:center;gap:12px;min-height:60px}
+.die{width:56px;height:56px;flex:none;filter:drop-shadow(0 4px 0 #0005)}
+.roll .die{animation:tumble .5s ease-out}
+@keyframes tumble{0%{transform:translateY(-22px) rotate(-200deg)}60%{transform:translateY(3px) rotate(14deg)}100%{transform:none}}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:var(--cloth);color:var(--dark);font-weight:700;border-radius:8px;padding:3px 10px}
+#log{margin:0;padding:0;list-style:none;color:var(--soft);font-size:16px}
+#log li:first-child{color:var(--ink)}
+dialog{background:var(--cloth);color:var(--dark);border:0;border-radius:18px;max-width:560px;width:calc(100% - 32px);max-height:85dvh;padding:20px}
+dialog::backdrop{background:#03201fcc}
+dialog li{margin-bottom:8px}dialog ul{padding-left:20px}
+@media(max-width:480px){h1{font-size:23px;white-space:nowrap}header .sm{padding:8px 10px}}
+.pawn.can{cursor:pointer}
+.halo{animation:pulse 1.1s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:.35}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Pachisi Online</h1><button class="sm" id="snd" aria-pressed="true">Sound on</button><button class="sm" id="rulesBtn">Rules</button></header>
+<main>
+<svg id="board" viewBox="-5 -5 218 218" role="group" aria-label="Game board"></svg>
+<section id="panel" aria-label="Game controls"></section>
+</main>
+<dialog id="rules" aria-labelledby="rt">
+<h2 id="rt">How to play</h2>
+<ul>
+<li><b>Goal:</b> be first to get all four pawns around the board and into the centre.</li>
+<li><b>Entering:</b> a 5 on one die, or two dice adding to 5, brings a pawn out. If you can enter, you must.</li>
+<li><b>Moving:</b> each die is a separate move. Use both on one pawn or split them.</li>
+<li><b>Capturing:</b> land on a single rival pawn to send it back, then move any pawn 20 spaces. If no pawn can go the full 20, the bonus is lost.</li>
+<li><b>Safe spaces</b> (flower marks): pawns there can't be captured. The exception is a pawn sitting on your entry space when you enter.</li>
+<li><b>Blockade:</b> two pawns of one colour on a space block everyone, their owner included. You can't move both together to a new space in one roll.</li>
+<li><b>Home:</b> you need the exact count. Each pawn home earns a 10-space bonus move.</li>
+<li><b>Doublets:</b> roll again. Once all your pawns are out, you also play the undersides of the dice, 14 spaces in all.</li>
+<li><b>Three doublets in a row:</b> you don't move. Your pawn closest to home goes back to the start and your turn ends.</li>
+</ul>
+<button class="go" id="rulesX">Back to the game</button>
+</dialog>
+
+<script>
+/* ============================================================
+   ONLINE PLAY: paste your Firebase Realtime Database URL here,
+   between the quotes. It looks like
+   https://your-project-default-rtdb.firebaseio.com
+   ============================================================ */
+const DATABASE_URL = "https://parcheese-45978-default-rtdb.firebaseio.com";
+</script>
+
+<script id="engine">
+/* Rules engine. A pawn's progress p: -1 start, 0 entry space, 63 last shared
+   space, 64-70 home path, 71 home. Seats 0-3 run counterclockwise. */
+const HOME=71, SAFE=new Set([0,5,12]);
+const COLORS=['Red','Blue','Yellow','Green'];
+const cellOf=(s,p)=>p<0?'n'+s:p>=HOME?'H'+s:p>63?'h'+s+'_'+p:'m'+(17*s+5+p)%68;
+const isSafe=c=>c[0]==='h'||SAFE.has(+c.slice(1)%17);
+const newGame=()=>({v:1,status:'lobby',seats:[null,null,null,null],host:null,turn:0,phase:'roll',dice:null,by:null,vals:[],bon:[],dbl:0,again:false,blk:[],pawns:[0,1,2,3].map(()=>[-1,-1,-1,-1]),win:null,log:[],ev:null});
+function occupants(g,c){const o=[];g.pawns.forEach((a,s)=>g.seats[s]&&a.forEach((p,i)=>{if(p>=0&&p<HOME&&cellOf(s,p)===c)o.push([s,i])}));return o}
+const blocked=(g,c)=>{const o=occupants(g,c);return o.length>1&&o[0][0]===o[1][0]};
+function canGo(g,s,i,n){
+  const p=g.pawns[s][i],t=p+n;
+  if(p<0||p>=HOME||t>HOME)return false;
+  for(let q=p+1;q<=t&&q<HOME;q++)if(blocked(g,cellOf(s,q)))return false;
+  if(t===HOME)return true;
+  const c=cellOf(s,t);
+  for(const[a,b]of occupants(g,c)){
+    if(a!==s){if(isSafe(c))return false}
+    else if(g.blk.some(k=>k.includes(i)&&k.includes(b)))return false;
+  }
+  return true;
+}
+function legal(g){
+  if(g.status!=='play'||g.phase!=='move')return[];
+  const s=g.turn,out=[],P=g.pawns[s];
+  const sum=g.vals.length===2&&g.vals[0]+g.vals[1]===5;
+  if((g.vals.includes(5)||sum)&&!blocked(g,cellOf(s,0)))P.forEach((p,i)=>{if(p<0)out.push({i,n:5,to:0,k:g.vals.includes(5)?'v':'sum'})});
+  if(out.length)return out;
+  const add=(list,k)=>{for(const n of new Set(list))P.forEach((p,i)=>{if(canGo(g,s,i,n))out.push({i,n,to:p+n,k})})};
+  add(g.vals,'v');
+  if(!out.length)add(g.bon,'b');
+  return out;
+}
+const say=(g,t)=>{g.log=[t,...g.log].slice(0,4)};
+const nm=(g,s)=>g.seats[s]?.name||COLORS[s];
+function passTurn(g){g.dbl=0;g.again=false;g.phase='roll';g.vals=[];g.bon=[];do g.turn=(g.turn+1)%4;while(!g.seats[g.turn])}
+function settle(g){
+  if(g.pawns[g.turn].every(p=>p===HOME)){g.status='over';g.win=g.turn;g.vals=[];g.bon=[];say(g,nm(g,g.turn)+' wins!');return}
+  const m=legal(g);
+  if(m.length){if(m[0].k==='b')g.vals=[];return}
+  if(g.bon.length)say(g,nm(g,g.turn)+' had no pawn that could use the '+g.bon.join(' and ')+' bonus.');
+  g.vals=[];g.bon=[];
+  if(g.again){g.phase='roll';say(g,nm(g,g.turn)+' rolls again.')}else passTurn(g);
+}
+function start(g){g.status='play';g.pawns=[0,1,2,3].map(()=>[-1,-1,-1,-1]);g.dice=null;g.by=null;g.win=null;g.log=[];g.vals=[];g.bon=[];g.blk=[];g.dbl=0;g.again=false;g.phase='roll';g.ev=null;const f=[0,1,2,3].filter(s=>g.seats[s]);g.turn=f[Math.floor(Math.random()*f.length)];say(g,nm(g,g.turn)+' goes first.')}
+function roll(g,a,b){
+  if(g.status!=='play'||g.phase!=='roll')return false;
+  const s=g.turn,P=g.pawns[s];
+  g.dice=[a,b];g.by=s;g.bon=[];g.again=a===b;g.dbl=a===b?g.dbl+1:0;g.ev={v:g.v+1,t:'roll'};
+  if(g.dbl===3){
+    let k=-1;P.forEach((p,i)=>{if(p>=0&&p<HOME&&(k<0||p>P[k]))k=i});
+    if(k>=0)P[k]=-1;
+    say(g,nm(g,s)+' rolled a third doublet'+(k>=0?' and loses the pawn closest to home.':'. Turn over.'));
+    passTurn(g);return true;
+  }
+  g.vals=a===b&&P.every(p=>p>=0)?[a,a,7-a,7-a]:[a,b];
+  g.blk=[];for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)if(P[i]>=0&&P[i]<HOME&&P[i]===P[j])g.blk.push([i,j]);
+  g.phase='move';
+  say(g,nm(g,s)+' rolled '+a+' and '+b+(legal(g).length?'.':', no move.'));
+  settle(g);return true;
+}
+function move(g,i,n){
+  const m=legal(g).find(m=>m.i===i&&m.n===n);if(!m)return false;
+  const s=g.turn,from=g.pawns[s][i],c=cellOf(s,m.to),caps=[];
+  if(m.to<HOME)for(const[a,b]of occupants(g,c))if(a!==s){g.pawns[a][b]=-1;caps.push([a,b]);g.bon.push(20)}
+  g.pawns[s][i]=m.to;
+  if(m.k==='sum')g.vals=[];else{const L=m.k==='b'?g.bon:g.vals;L.splice(L.indexOf(n),1)}
+  if(m.to===HOME)g.bon.push(10);
+  g.ev={v:g.v+1,t:'move',s,i,from,to:m.to,caps};
+  if(caps.length)say(g,nm(g,s)+' captured '+nm(g,caps[0][0])+'! 20-space bonus.');
+  else if(m.to===HOME)say(g,nm(g,s)+' brought a pawn home. 10-space bonus.');
+  settle(g);return true;
+}
+function botPick(g){
+  const s=g.turn;let best=null,bs=-1e9;
+  const risk=(p,c)=>{if(p<0||p>63||isSafe(c))return 0;let r=0;g.pawns.forEach((a,o)=>{if(o!==s&&g.seats[o])a.forEach(q=>{if(q>=0)for(let d=1;d<=12;d++)if(q+d<=63&&cellOf(o,q+d)===c)r+=d<7?1:.5})});return r*(8+p*.4)};
+  for(const m of legal(g)){
+    const p=g.pawns[s][m.i],c=cellOf(s,m.to);let v=m.to*.1+Math.random();
+    if(m.to===HOME)v+=40;else{
+      const o=occupants(g,c);
+      if(o.some(x=>x[0]!==s))v+=50+g.pawns[o[0][0]][o[0][1]]*.6;
+      const pair=o.some(x=>x[0]===s);if(pair)v+=10;if(isSafe(c))v+=10;if(!pair)v-=risk(m.to,c);
+    }
+    if(p>=0){v+=risk(p,cellOf(s,p));if(isSafe(cellOf(s,p)))v-=8;if(blocked(g,cellOf(s,p)))v-=6}
+    if(v>bs){bs=v;best=m}
+  }
+  return best;
+}
+const die=()=>{const u=new Uint8Array(1);do crypto.getRandomValues(u);while(u[0]>251);return u[0]%6+1};
+function autoStep(g){if(g.phase==='roll')return roll(g,die(),die());const m=botPick(g);return m?move(g,m.i,m.n):false}
+</script>
+
+<script id="app">
+{
+const $=id=>document.getElementById(id),svg=$('board'),panel=$('panel');
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const mem={get(k){try{return localStorage.getItem('pachisi_'+k)}catch{return null}},set(k,v){try{localStorage.setItem('pachisi_'+k,v)}catch{}}};
+const FILL=['#e02f44','#2b6fd6','#f7b21b','#23995a'],SHADE=['#971527','#154594','#b47504','#0f6236'],LITE=['#ff8b92','#86b5ff','#ffe08a','#7ed9a2'];
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let pid=mem.get('pid');if(!pid){pid=Math.random().toString(36).slice(2)+Date.now().toString(36);mem.set('pid',pid)}
+let sound=mem.get('mute')!=='1',ac;
+let mode='menu',G=null,shown=null,ref=null,room='',sel=null,busy=false,queue=[],timer=0,stall=0,stalled=false,note='',sending=false,offline=false;
+
+/* ---------- geometry ---------- */
+const turnXY=(x,y,q)=>{for(;q>0;q--)[x,y]=[y,208-x];return[x,y]};
+const me=()=>G?G.seats.findIndex(s=>s&&s.id===pid):-1;
+const view=()=>Math.max(0,me());
+function mainCell(i){const q=((i/17|0)-view()+4)%4,r=i%17;
+  const[x,y,w,h]=r===0?[104,203,16,10]:r<9?[120,213-10*r,16,10]:[133+(r-9)*10,120,10,16];
+  const[X,Y]=turnXY(x,y,q);return q%2?{x:X,y:Y,w:h,h:w}:{x:X,y:Y,w,h}}
+function pathCell(s,k){const q=(s-view()+4)%4,[x,y]=turnXY(104,193-10*k,q);return q%2?{x,y,w:10,h:16}:{x,y,w:16,h:10}}
+const nest=s=>turnXY(168,168,(s-view()+4)%4);
+function spot(s,i,p,pos){
+  const q=(s-view()+4)%4;
+  if(p<0){const[x,y]=nest(s);return[x+(i%2?11:-11),y+(i>1?13:-7)+2]}
+  if(p>=HOME){const[x,y]=turnXY(104+(i-1.5)*7,121,q);return[x,y+3]}
+  const c=p>63?pathCell(s,p-64):mainCell((17*s+5+p)%68),k=cellOf(s,p);
+  const mates=[];pos.forEach((a,o)=>a.forEach((v,j)=>{if(v>=0&&v<HOME&&cellOf(o,v)===k)mates.push(o*4+j)}));
+  const d=mates.length>1?(mates.indexOf(s*4+i)?4:-4):0;
+  return[c.x+(c.w>c.h?d:0),c.y+(c.h>c.w?d:0)+3]
+}
+
+/* ---------- board art ---------- */
+const flower=(x,y,f)=>[0,1,2,3].map(a=>`<ellipse cx="${x}" cy="${y-2.1}" rx="1.4" ry="2.1" fill="${f}" transform="rotate(${a*90} ${x} ${y})"/>`).join('')+`<circle cx="${x}" cy="${y}" r="1" fill="#fff0d2"/>`;
+let artKey='';
+function art(){
+  const key=view()+'|'+(G?G.seats.map(s=>s?s.name:'').join('|'):'')+mode;if(key===artKey&&$('pawns'))return;artKey=key;
+  let h='<rect x="-4" y="-1" width="216" height="216" rx="10" fill="#0005"/><rect x="-4" y="-4" width="216" height="216" rx="10" fill="#6b2437"/><rect x="-2" y="-2" width="212" height="212" rx="8" fill="#a33d4e"/><rect width="208" height="208" rx="4" fill="#fff0d2"/>';
+  for(let s=0;s<4;s++){
+    const[x,y]=nest(s),n=G&&G.seats[s];
+    h+=`<rect x="${x-39}" y="${y-39}" width="78" height="78" rx="4" fill="${FILL[s]}"/>`;
+    for(let a=0;a<16;a++)h+=`<ellipse cx="${x}" cy="${y-29}" rx="4.6" ry="7" fill="${a%2?LITE[s]:SHADE[s]}" transform="rotate(${a*22.5} ${x} ${y})"/>`;
+    h+=`<circle cx="${x}" cy="${y}" r="27" fill="#fff0d2"/><circle cx="${x}" cy="${y}" r="24.5" fill="none" stroke="${FILL[s]}" stroke-width=".8" stroke-dasharray="1.5 1.8"/><circle id="ring${s}" cx="${x}" cy="${y}" r="27" fill="none" stroke="#fff" stroke-width="3" visibility="hidden" class="halo"/>`;
+    if(n){const ty=y>104?y+33.5:y-31;h+=`<rect x="${x-32}" y="${ty-7}" width="64" height="10.5" rx="5" fill="#2a1a1f"/><text x="${x}" y="${ty+1}" text-anchor="middle" font-family="Mukta,sans-serif" font-weight="700" font-size="8" fill="#fff6e3">${esc(n.name.length>13?n.name.slice(0,12)+'…':n.name)}</text>`}
+  }
+  for(let i=0;i<68;i++){const c=mainCell(i),r=i%17,s=i/17|0,safe=SAFE.has(r),ent=r===5;
+    h+=`<rect x="${c.x-c.w/2+.35}" y="${c.y-c.h/2+.35}" width="${c.w-.7}" height="${c.h-.7}" rx="1.2" fill="${ent?FILL[s]:safe?'#bfe3dc':'#fffaf0'}" stroke="#c9a27a" stroke-width=".5"/>`;
+    if(safe)h+=flower(c.x,c.y,ent?'#fff0d2':'#1b7d80')}
+  for(let s=0;s<4;s++){for(let k=0;k<7;k++){const c=pathCell(s,k);h+=`<rect x="${c.x-c.w/2+.35}" y="${c.y-c.h/2+.35}" width="${c.w-.7}" height="${c.h-.7}" rx="1.2" fill="${FILL[s]}" stroke="${SHADE[s]}" stroke-width=".5"/>`}
+    const q=(s-view()+4)%4,pt=[[80,128],[128,128],[104,104]].map(p=>turnXY(...p,q).join()).join(' ');h+=`<polygon points="${pt}" fill="${FILL[s]}" stroke="#fff0d2" stroke-width="1"/>`}
+  for(let a=0;a<8;a++)h+=`<ellipse cx="104" cy="98.5" rx="2.3" ry="4.6" fill="#fff0d2" transform="rotate(${a*45} 104 104)"/>`;
+  h+='<circle cx="104" cy="104" r="2.6" fill="#6b2437"/><g id="marks"></g><g id="pawns"></g>';
+  svg.innerHTML=h;
+}
+const pawnArt=(s,can,on)=>`<ellipse cx="1.6" cy="1.2" rx="5.2" ry="2.3" fill="#0005"/>${can?`<ellipse class="halo" cy="0" rx="7" ry="4.2" fill="#fff" stroke="#2a1a1f" stroke-width="${on?1.6:.8}"/>`:''}<path d="M-4.6 0C-4.6-3-2.2-3.4-1.8-8H1.8C2.2-3.4 4.6-3 4.6 0A4.6 2 0 0 1-4.6 0Z" fill="${FILL[s]}" stroke="#2a1a1f" stroke-width=".6"/><path d="M.6-8H1.8C2.2-3.4 4.6-3 4.6 0A4.6 2 0 0 1 1 2C2-2 1-4 .6-8Z" fill="${SHADE[s]}"/><circle cy="-10" r="3.3" fill="${FILL[s]}" stroke="#2a1a1f" stroke-width=".6"/><circle cx="-1.1" cy="-11.1" r="1" fill="${LITE[s]}"/>`;
+const DEMO=[[-1,-1,9,30],[-1,4,4,41],[-1,-1,20,66],[-1,12,33,71]];
+function draw(){
+  art();
+  const pos=shown||DEMO,ms=myMoves(),can=new Set(ms.map(m=>m.i)),L=[];
+  pos.forEach((a,s)=>{if(!G||G.seats[s])a.forEach((p,i)=>{const[x,y]=spot(s,i,p,G?pos.map((v,o)=>G.seats[o]?v:[]):pos);L.push({s,i,x,y})})});
+  L.sort((a,b)=>a.y-b.y);
+  $('pawns').innerHTML=L.map(o=>{const c=o.s===me()&&can.has(o.i);return`<g class="pawn${c?' can':''}" id="p${o.s}${o.i}" transform="translate(${o.x} ${o.y})"${c?` tabindex="0" role="button" aria-label="Move pawn ${o.i+1}" data-i="${o.i}"`:''}>${pawnArt(o.s,c,c&&sel===o.i)}</g>`}).join('');
+  $('marks').innerHTML=sel===null?'':ms.filter(m=>m.i===sel).map(m=>{const[x,y]=m.to>=HOME?[104,104]:(c=>[c.x,c.y])(m.to>63?pathCell(me(),m.to-64):mainCell((17*me()+5+m.to)%68));return`<circle cx="${x}" cy="${y}" r="6.5" fill="#2a1a1f" stroke="#fff" stroke-width="1.4"/><text x="${x}" y="${y+2.6}" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Mukta,sans-serif" fill="#fff">${m.n}</text>`}).join('');
+  for(let s=0;s<4;s++)$('ring'+s)?.setAttribute('visibility',G&&G.status==='play'&&G.turn===s?'visible':'hidden');
+}
+
+/* ---------- turns ---------- */
+const mine=()=>G&&G.status==='play'&&G.turn===me()&&!G.seats[G.turn].bot;
+const myMoves=()=>mine()&&!busy&&!sending?legal(G):[];
+const doRoll=()=>{const a=die(),b=die();sel=null;commit(g=>roll(g,a,b),G.v)};
+const doMove=(i,n)=>{sel=null;commit(g=>move(g,i,n),G.v)};
+function pick(i){const m=myMoves().filter(m=>m.i===i);if(!m.length)return;if(m.length===1)return doMove(i,m[0].n);sel=sel===i?null:i;draw();ui()}
+svg.addEventListener('click',e=>{
+  const ms=myMoves();if(!ms.length)return;
+  const r=svg.getBoundingClientRect(),k=218/r.width,x=(e.clientX-r.left)*k-5,y=(e.clientY-r.top)*k-5;
+  let best=null,bd=1e9;const near=(X,Y,f,max)=>{const d=Math.hypot(X-x,Y-y);if(d<max&&d<bd){bd=d;best=f}};
+  if(sel!==null)for(const m of ms.filter(m=>m.i===sel)){const c=m.to>=HOME?{x:104,y:104}:m.to>63?pathCell(me(),m.to-64):mainCell((17*me()+5+m.to)%68);near(c.x,c.y,()=>doMove(m.i,m.n),9)}
+  for(const i of new Set(ms.map(m=>m.i))){const[a,b]=spot(me(),i,shown[me()][i],shown.map((v,o)=>G.seats[o]?v:[]));near(a,b-5,()=>pick(i),14)}
+  best?.();
+});
+svg.addEventListener('keydown',e=>{const t=e.target.closest?.('[data-i]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(+t.dataset.i)}});
+
+/* ---------- state in, state out ---------- */
+async function commit(fn,expect){
+  if(sending)return;
+  if(!ref){const g=structuredClone(G);if(fn(g)===false)return;g.v++;receive(g);return}
+  sending=true;draw();ui();
+  try{await ref.transaction(cur=>{
+      if(!cur)return cur;
+      const g=JSON.parse(cur.s);
+      if(expect!==undefined&&g.v!==expect)return;
+      if(fn(g)===false)return;
+      g.v++;return{s:JSON.stringify(g),v:g.v};
+    },undefined,false);note=''}
+  catch(e){note='That didn’t go through. Check your connection and try again.'}
+  sending=false;draw();ui();schedule();
+}
+function receive(g){queue.push(g);pump()}
+const wait=t=>new Promise(r=>setTimeout(r,t));
+async function pump(){
+  if(busy)return;busy=true;clearTimeout(timer);clearTimeout(stall);stalled=false;
+  while(queue.length){
+    const g=queue.shift(),old=G;
+    if(old&&g.v<=old.v)continue;
+    const fresh=old&&old.status==='play'&&g.v===old.v+1&&g.ev&&g.ev.v===g.v&&!queue.length&&!document.hidden;
+    G=g;sel=null;
+    if(fresh&&g.ev.t==='roll'){tick(180,.08);ui(true);draw();await wait(still?100:650)}
+    if(fresh&&g.ev.t==='move'){ui();await hop(g.ev)}
+    shown=structuredClone(g.pawns);
+  }
+  busy=false;draw();ui();schedule();
+  if(G&&G.status==='over'&&G.ev)[0,1,2,3].forEach(i=>setTimeout(()=>tick(440+i*150,.18),i*140));
+}
+async function hop(e){
+  const step=still?60:e.to-e.from>12?45:110;
+  if(e.from<0||still){shown[e.s][e.i]=e.to;draw();tick(520,.08);await wait(step*2)}
+  else for(let p=e.from+1;p<=e.to;p++){shown[e.s][e.i]=p;draw();tick(420+p*3,.03);await wait(step)}
+  if(e.caps.length){tick(130,.3);await wait(still?50:220)}
+}
+function schedule(){
+  clearTimeout(timer);clearTimeout(stall);
+  if(!G||busy||G.status!=='play')return;
+  const v=G.v,seat=G.seats[G.turn];
+  if(seat.bot){
+    // Every player's phone can move the computer; the version check lets only one succeed.
+    const rank=G.seats.filter(s=>s&&!s.bot).findIndex(s=>s.id===pid);
+    if(rank>=0)timer=setTimeout(()=>commit(autoStep,v),750+rank*2500);
+  }else if(ref&&seat.id!==pid&&me()>=0)stall=setTimeout(()=>{stalled=true;ui()},45000);
+}
+function tick(f,d){if(!sound)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),a=ac.createGain();o.type='triangle';o.frequency.value=f;a.gain.setValueAtTime(.12,ac.currentTime);a.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d+.05);o.connect(a).connect(ac.destination);o.start();o.stop(ac.currentTime+d+.06)}catch{}}
+
+/* ---------- online ---------- */
+const load=u=>new Promise((y,n)=>{const s=document.createElement('script');s.src=u;s.onload=y;s.onerror=n;document.head.append(s)});
+let db=null;
+async function connect(){
+  if(db)return db;
+  const base='https://www.gstatic.com/firebasejs/11.10.0/';
+  await load(base+'firebase-app-compat.js');await load(base+'firebase-database-compat.js');
+  firebase.initializeApp({databaseURL:DATABASE_URL.trim()});db=firebase.database();
+  db.ref('.info/connected').on('value',s=>{const was=offline;offline=!!ref&&!s.val();if(was!==offline)ui()});
+  return db;
+}
+const limit=(p,t=12000)=>Promise.race([p,new Promise((_,n)=>setTimeout(()=>n(new Error('timeout')),t))]);
+const ready=()=>{if(DATABASE_URL.trim())return true;note='Online play isn’t switched on yet: the site owner still needs to add the database address. You can play the computer now.';ui();return false};
+const makeCode=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',u=crypto.getRandomValues(new Uint8Array(6));return[...u].map(b=>A[b%A.length]).join('')};
+function myName(){const n=($('name')?.value||mem.get('name')||'').trim().slice(0,16);if(n)mem.set('name',n);return n||'Player'}
+async function create(){
+  if(!ready())return;const name=myName();note='Creating your game…';ui();
+  try{const d=await limit(connect()),g=newGame(),code=makeCode();g.host=pid;g.seats[0]={id:pid,name};
+    await limit(d.ref('games/'+code).set({s:JSON.stringify(g),v:1}));await enter(code)}
+  catch(e){fail(e)}
+}
+const fail=e=>{note=/permission/i.test(e.message+e.code)?'The database refused. Check that its rules were pasted in and published.':'Couldn’t reach the game server. Check your connection and try again.';ui()};
+async function enter(code){
+  code=code.toUpperCase().replace(/[^A-Z0-9]/g,'');if(!/^[A-Z2-9]{6}$/.test(code)){note='Game codes have 6 letters and numbers.';ui();return}
+  if(!ready())return;note='Joining…';ui();
+  try{
+    const d=await limit(connect());leaveLocal();
+    const r=d.ref('games/'+code);
+    const first=await limit(new Promise((y,n)=>{let got=false;r.on('value',s=>{const x=s.val();if(!got){got=true;y(x)}if(x&&ref===r)receive(JSON.parse(x.s))},n)}));
+    if(!first){r.off();note='No game has the code '+code+'.';ui();return}
+    ref=r;room=code;mode='game';note='';history.replaceState(null,'','#'+code);receive(JSON.parse(first.s));
+  }catch(e){fail(e)}
+}
+function sit(){const name=myName();commit(g=>{if(g.status!=='lobby'||g.seats.some(s=>s&&s.id===pid))return false;const s=[0,2,1,3].find(s=>!g.seats[s]);if(s===undefined)return false;g.seats[s]={id:pid,name}})}
+const botNames=['Asha (bot)','Ravi (bot)','Meera (bot)','Dev (bot)'];
+const addBot=()=>commit(g=>{const s=[0,2,1,3].find(s=>!g.seats[s]);if(g.status!=='lobby'||s===undefined)return false;g.seats[s]={id:'bot'+s,name:botNames[s],bot:true}});
+function leaveLocal(){if(ref)ref.off();ref=null;room='';G=null;shown=null;queue=[];sel=null;offline=false;clearTimeout(timer);clearTimeout(stall)}
+async function quit(){
+  if(ref&&me()>=0&&G.status!=='over')await commit(g=>{const s=g.seats.findIndex(s=>s&&s.id===pid);if(s<0)return false;
+    if(g.status==='lobby'){g.seats[s]=null;if(g.host===pid)g.host=g.seats.find(x=>x&&!x.bot)?.id||null}
+    else{g.seats[s]={id:'bot'+s,name:g.seats[s].name,bot:true};say(g,g.seats[s].name+' left. The computer takes over.')}});
+  leaveLocal();mode='menu';note='';history.replaceState(null,'',location.pathname+location.search);draw();ui();
+}
+function practice(n){leaveLocal();mode='game';note='';const g=newGame();g.host=pid;g.seats[0]={id:pid,name:myName()};(n===1?[2]:n===2?[2,1]:[1,2,3]).forEach(s=>g.seats[s]={id:'bot'+s,name:botNames[s],bot:true});start(g);receive(g)}
+
+/* ---------- panel ---------- */
+const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+const dieArt=n=>`<svg class="die" viewBox="0 0 30 30" role="img" aria-label="${n}"><rect width="30" height="30" rx="6" fill="#fffaf0"/><path d="M0 22v2a6 6 0 0 0 6 6h18a6 6 0 0 0 6-6v-2a6 6 0 0 1-6 5H6a6 6 0 0 1-6-5Z" fill="#dcc29a"/>${PIPS[n].map(i=>`<circle cx="${7.5+i%3*7.5}" cy="${7+(i/3|0)*7.5}" r="2.5" fill="#a3203a"/>`).join('')}</svg>`;
+let asked=false;
+function ui(rolling){
+  const live=note||(offline?'Reconnecting…':''),N=live?`<p role="status">${esc(live)}</p>`:'';
+  if(mode==='menu'){
+    const had=document.activeElement?.id,nv=$('name')?.value??mem.get('name')??'',cv=$('code')?.value??location.hash.slice(1),inv=/^[A-Za-z2-9]{6}$/.test(location.hash.slice(1));
+    panel.innerHTML=`<h2>${inv?'You’re invited to a game':'Race your friends home'}</h2>${N}<label>Your name<input id="name" maxlength="16" autocomplete="nickname"></label>
+    ${inv?'<button class="go" data-a="join">Join the game</button>':'<button class="go" data-a="create">Create an online game</button>'}
+    <label for="code">${inv?'Game code':'Have a game code?'}</label><div class="join"><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"><button data-a="join">Join</button></div>
+    <p>Play the computer</p><div class="row"><button data-a="p1">1 rival</button><button data-a="p2">2 rivals</button><button data-a="p3">3 rivals</button></div>`;
+    $('name').value=nv;$('code').value=cv;if(had&&$(had))$(had).focus();return;
+  }
+  if(!G)return;
+  if(G.status==='lobby'){
+    const seated=me()>=0,host=G.host===pid,full=G.seats.every(Boolean),n=G.seats.filter(Boolean).length,had=$('name')?.value??mem.get('name')??'';
+    panel.innerHTML=`<p class="soft">Game code</p><p class="code">${room}</p>${N}<button data-a="share">Invite players</button>
+    <div>${[0,2,1,3].map(s=>`<div class="seat"><span class="dot" style="background:${FILL[s]}"></span><b>${G.seats[s]?esc(G.seats[s].name)+(G.seats[s].id===pid?' (you)':''):'<span class="soft">Open seat</span>'}</b>${host&&G.seats[s]?.bot?`<button class="sm" data-a="drop" data-s="${s}">Remove</button>`:''}</div>`).join('')}</div>
+    ${!seated&&!full?'<label>Your name<input id="name" maxlength="16" autocomplete="nickname"></label><button class="go" data-a="sit">Take a seat</button>':''}
+    ${!seated&&full?'<p>All four seats are taken. You can watch.</p>':''}
+    ${host?`<button class="go" data-a="start" ${n<2?'disabled':''}>${n<2?'Waiting for players':'Start the game'}</button>${full?'':'<button data-a="bot">Add a computer player</button>'}`:seated?'<p>Waiting for the host to start.</p>':''}
+    <button data-a="quit">Leave</button>`;
+    if($('name'))$('name').value=had;return;
+  }
+  const t=G.turn,my=mine(),ms=myMoves();let head,act='';
+  if(G.status==='over'){head=G.win===me()?'You win!':nm(G,G.win)+' wins!';act=me()>=0?'<button class="go" data-a="again">Play again</button>':''}
+  else if(my&&G.phase==='roll'){head=G.again?'Doublet! Roll again':'Your turn';act=`<button class="go" data-a="roll" ${busy||sending?'disabled':''}>Roll the dice</button>`}
+  else if(my){const bonus=ms[0]?.k==='b',en=ms[0]?.to===0;head=en?'Tap a pawn to enter it':bonus?'Bonus: move a pawn '+[...new Set(ms.map(m=>m.n))].join(' or '):sel===null?'Tap a glowing pawn':'How far?';
+    if(sel!==null)act='<div class="row">'+ms.filter(m=>m.i===sel).map(m=>`<button class="go" data-a="mv" data-n="${m.n}">Move ${m.n}</button>`).join('')+'</div>'}
+  else{head=nm(G,t)+'’s turn';if(stalled)act=`<button data-a="nudge">Play this turn for ${esc(nm(G,t))}</button>`}
+  const left=G.status==='play'&&G.phase==='move'?[...G.vals,...G.bon.map(b=>'+'+b)]:[];
+  panel.innerHTML=`<h2 aria-live="polite">${esc(head)}</h2>${N}<div id="dice" class="${rolling?'roll':''}">${(G.dice||[5,5]).map(dieArt).join('')}<div class="chips">${left.map(v=>`<span class="chip">${v}</span>`).join('')}</div></div>${act}<ul id="log">${G.log.slice(0,3).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>
+  ${me()<0?'<p class="soft">You’re watching this game.</p>':''}<div class="row"><button class="sm" data-a="quit">${asked?'Yes, leave the game':'Leave'}</button>${asked?'<button class="sm" data-a="stay">Stay</button>':''}</div>`;
+}
+panel.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+  if(a==='quit'&&G.status==='play'&&!asked){asked=true;ui();return}
+  asked=false;
+  if(a==='create')create();
+  else if(a==='join')enter($('code').value||location.hash.slice(1)).then(()=>{if(G&&G.status==='lobby'&&me()<0&&mem.get('name'))setTimeout(sit,50)});
+  else if(a[0]==='p'&&a.length===2)practice(+a[1]);
+  else if(a==='sit')sit();
+  else if(a==='bot')addBot();
+  else if(a==='drop'){const s=+b.dataset.s;commit(g=>{if(g.status!=='lobby'||!g.seats[s]?.bot)return false;g.seats[s]=null})}
+  else if(a==='start')commit(g=>{if(g.status!=='lobby'||g.seats.filter(Boolean).length<2)return false;start(g)});
+  else if(a==='again')commit(g=>{if(g.status!=='over')return false;start(g)},G.v);
+  else if(a==='roll')doRoll();
+  else if(a==='mv')doMove(sel,+b.dataset.n);
+  else if(a==='nudge')commit(autoStep,G.v);
+  else if(a==='stay')ui();
+  else if(a==='quit')quit();
+  else if(a==='share'){const url=location.href.split('#')[0]+'#'+room;
+    try{if(navigator.share)await navigator.share({title:'Pachisi Online',text:'Join my game. Code: '+room,url});else{await navigator.clipboard.writeText(url);note='Link copied. Send it to your players.';ui()}}
+    catch(x){if(x.name!=='AbortError'){note='Send players this link: '+url;ui()}}}
+});
+panel.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='code')panel.querySelector('.join button').click()});
+$('rulesBtn').onclick=()=>$('rules').showModal();$('rulesX').onclick=()=>$('rules').close();
+const sl=()=>{$('snd').textContent=sound?'Sound on':'Sound off';$('snd').setAttribute('aria-pressed',sound)};sl();
+$('snd').onclick=()=>{sound=!sound;mem.set('mute',sound?'0':'1');sl()};
+addEventListener('hashchange',()=>{const c=location.hash.slice(1);if(c&&c!==room){leaveLocal();mode='menu';artKey='';draw();if($('code'))$('code').value=c;ui()}});
+draw();ui();
+if(/^[A-Z2-9]{6}$/.test(location.hash.slice(1))&&DATABASE_URL.trim()&&mem.get('name'))enter(location.hash.slice(1));
+}
+</script>
+</body>
+</html>
