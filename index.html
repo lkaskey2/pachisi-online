@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pachisi Online</title>
-<meta name="description" content="Play the classic cross-and-circle race game with friends, each on your own phone.">
+<title>Parqués Online</title>
+<meta name="description" content="Play Parqués, the Colombian race game, with friends, each on your own phone.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700&family=Yatra+One&display=swap" rel="stylesheet">
 <style>
@@ -58,7 +58,7 @@ dialog li{margin-bottom:8px}dialog ul{padding-left:20px}
 </style>
 </head>
 <body>
-<header><h1>Pachisi Online</h1><button class="sm" id="snd" aria-pressed="true">Sound on</button><button class="sm" id="rulesBtn">Rules</button></header>
+<header><h1>Parqués Online</h1><button class="sm" id="snd" aria-pressed="true">Sound on</button><button class="sm" id="rulesBtn">Rules</button></header>
 <main>
 <svg id="board" viewBox="-5 -5 218 218" role="group" aria-label="Game board"></svg>
 <section id="panel" aria-label="Game controls"></section>
@@ -66,15 +66,15 @@ dialog li{margin-bottom:8px}dialog ul{padding-left:20px}
 <dialog id="rules" aria-labelledby="rt">
 <h2 id="rt">How to play</h2>
 <ul>
-<li><b>Goal:</b> be first to get all four pawns around the board and into the centre.</li>
-<li><b>Entering:</b> a 5 on one die, or two dice adding to 5, brings a pawn out. If you can enter, you must.</li>
+<li><b>Goal:</b> be first to get all four pawns around the board and into the center.</li>
+<li><b>Getting out of jail:</b> roll doubles. Any double frees all your pawns in jail, then you roll again to move. While none of your pawns are out, you get three tries each turn.</li>
 <li><b>Moving:</b> each die is a separate move. Use both on one pawn or split them.</li>
-<li><b>Capturing:</b> land on a single rival pawn to send it back, then move any pawn 20 spaces. If no pawn can go the full 20, the bonus is lost.</li>
-<li><b>Safe spaces</b> (flower marks): pawns there can't be captured. The exception is a pawn sitting on your entry space when you enter.</li>
-<li><b>Blockade:</b> two pawns of one colour on a space block everyone, their owner included. You can't move both together to a new space in one roll.</li>
-<li><b>Home:</b> you need the exact count. Each pawn home earns a 10-space bonus move.</li>
-<li><b>Doublets:</b> roll again. Once all your pawns are out, you also play the undersides of the dice, 14 spaces in all.</li>
-<li><b>Three doublets in a row:</b> you don't move. Your pawn closest to home goes back to the start and your turn ends.</li>
+<li><b>Capturing:</b> land on a rival's space to send every rival pawn there back to jail. If you can capture, you must.</li>
+<li><b>Safe spaces</b> (flower marks): pawns there can't be captured, and any colors can share them. The exception is your own exit space: when you leave jail, rivals sitting there go to jail.</li>
+<li><b>Doubles:</b> play both dice, then roll again.</li>
+<li><b>Three doubles in a row:</b> pick any one of your pawns to send straight home, then your turn ends. Doubles used to leave jail don't count.</li>
+<li><b>Home:</b> you need the exact count.</li>
+<li>Pawns never block each other, and there are no bonus moves. Rules vary by region in Colombia.</li>
 </ul>
 <button class="go" id="rulesX">Back to the game</button>
 </dialog>
@@ -95,83 +95,75 @@ const HOME=71, SAFE=new Set([0,5,12]);
 const COLORS=['Red','Blue','Yellow','Green'];
 const cellOf=(s,p)=>p<0?'n'+s:p>=HOME?'H'+s:p>63?'h'+s+'_'+p:'m'+(17*s+5+p)%68;
 const isSafe=c=>c[0]==='h'||SAFE.has(+c.slice(1)%17);
-const newGame=()=>({v:1,status:'lobby',seats:[null,null,null,null],host:null,turn:0,phase:'roll',dice:null,by:null,vals:[],bon:[],dbl:0,again:false,blk:[],pawns:[0,1,2,3].map(()=>[-1,-1,-1,-1]),win:null,log:[],ev:null});
+const newGame=()=>({v:1,status:'lobby',seats:[null,null,null,null],host:null,turn:0,phase:'roll',dice:null,by:null,vals:[],dbl:0,tries:0,freed:false,again:false,pawns:[0,1,2,3].map(()=>[-1,-1,-1,-1]),win:null,log:[],ev:null});
 function occupants(g,c){const o=[];g.pawns.forEach((a,s)=>g.seats[s]&&a.forEach((p,i)=>{if(p>=0&&p<HOME&&cellOf(s,p)===c)o.push([s,i])}));return o}
-const blocked=(g,c)=>{const o=occupants(g,c);return o.length>1&&o[0][0]===o[1][0]};
-function canGo(g,s,i,n){
-  const p=g.pawns[s][i],t=p+n;
-  if(p<0||p>=HOME||t>HOME)return false;
-  for(let q=p+1;q<=t&&q<HOME;q++)if(blocked(g,cellOf(s,q)))return false;
-  if(t===HOME)return true;
-  const c=cellOf(s,t);
-  for(const[a,b]of occupants(g,c)){
-    if(a!==s){if(isSafe(c))return false}
-    else if(g.blk.some(k=>k.includes(i)&&k.includes(b)))return false;
-  }
-  return true;
-}
+const rivals=(g,s,c)=>occupants(g,c).filter(o=>o[0]!==s);
+/* Moves open to the player whose turn it is. k: 'v' a die, 'g' the three-doubles reward. */
 function legal(g){
-  if(g.status!=='play'||g.phase!=='move')return[];
-  const s=g.turn,out=[],P=g.pawns[s];
-  const sum=g.vals.length===2&&g.vals[0]+g.vals[1]===5;
-  if((g.vals.includes(5)||sum)&&!blocked(g,cellOf(s,0)))P.forEach((p,i)=>{if(p<0)out.push({i,n:5,to:0,k:g.vals.includes(5)?'v':'sum'})});
-  if(out.length)return out;
-  const add=(list,k)=>{for(const n of new Set(list))P.forEach((p,i)=>{if(canGo(g,s,i,n))out.push({i,n,to:p+n,k})})};
-  add(g.vals,'v');
-  if(!out.length)add(g.bon,'b');
-  return out;
+  if(g.status!=='play')return[];
+  const s=g.turn,P=g.pawns[s],out=[];
+  if(g.phase==='gift'){P.forEach((p,i)=>{if(p>=0&&p<HOME)out.push({i,n:HOME-p,to:HOME,k:'g'})});return out}
+  if(g.phase!=='move')return out;
+  for(const n of new Set(g.vals))P.forEach((p,i)=>{const t=p+n;if(p<0||p>=HOME||t>HOME)return;
+    const c=cellOf(s,t);out.push({i,n,to:t,k:'v',cap:t<HOME&&!isSafe(c)&&rivals(g,s,c).length>0})});
+  const caps=out.filter(m=>m.cap);
+  return caps.length?caps:out;
 }
 const say=(g,t)=>{g.log=[t,...g.log].slice(0,4)};
 const nm=(g,s)=>g.seats[s]?.name||COLORS[s];
-function passTurn(g){g.dbl=0;g.again=false;g.phase='roll';g.vals=[];g.bon=[];do g.turn=(g.turn+1)%4;while(!g.seats[g.turn])}
+function passTurn(g){g.dbl=0;g.tries=0;g.freed=false;g.again=false;g.phase='roll';g.vals=[];do g.turn=(g.turn+1)%4;while(!g.seats[g.turn])}
 function settle(g){
-  if(g.pawns[g.turn].every(p=>p===HOME)){g.status='over';g.win=g.turn;g.vals=[];g.bon=[];say(g,nm(g,g.turn)+' wins!');return}
-  const m=legal(g);
-  if(m.length){if(m[0].k==='b')g.vals=[];return}
-  if(g.bon.length)say(g,nm(g,g.turn)+' had no pawn that could use the '+g.bon.join(' and ')+' bonus.');
-  g.vals=[];g.bon=[];
+  if(g.pawns[g.turn].every(p=>p===HOME)){g.status='over';g.win=g.turn;g.vals=[];say(g,nm(g,g.turn)+' wins!');return}
+  if(legal(g).length)return;
+  if(g.vals.length&&g.vals.length<2)say(g,nm(g,g.turn)+' can’t use the '+g.vals[0]+'.');
+  g.vals=[];
   if(g.again){g.phase='roll';say(g,nm(g,g.turn)+' rolls again.')}else passTurn(g);
 }
-function start(g){g.status='play';g.pawns=[0,1,2,3].map(()=>[-1,-1,-1,-1]);g.dice=null;g.by=null;g.win=null;g.log=[];g.vals=[];g.bon=[];g.blk=[];g.dbl=0;g.again=false;g.phase='roll';g.ev=null;const f=[0,1,2,3].filter(s=>g.seats[s]);g.turn=f[Math.floor(Math.random()*f.length)];say(g,nm(g,g.turn)+' goes first.')}
+function start(g){g.status='play';g.pawns=[0,1,2,3].map(()=>[-1,-1,-1,-1]);g.dice=null;g.by=null;g.win=null;g.log=[];g.vals=[];g.dbl=0;g.tries=0;g.freed=false;g.again=false;g.phase='roll';g.ev=null;const f=[0,1,2,3].filter(s=>g.seats[s]);g.turn=f[Math.floor(Math.random()*f.length)];say(g,nm(g,g.turn)+' goes first.')}
 function roll(g,a,b){
   if(g.status!=='play'||g.phase!=='roll')return false;
   const s=g.turn,P=g.pawns[s];
-  g.dice=[a,b];g.by=s;g.bon=[];g.again=a===b;g.dbl=a===b?g.dbl+1:0;g.ev={v:g.v+1,t:'roll'};
-  if(g.dbl===3){
-    let k=-1;P.forEach((p,i)=>{if(p>=0&&p<HOME&&(k<0||p>P[k]))k=i});
-    if(k>=0)P[k]=-1;
-    say(g,nm(g,s)+' rolled a third doublet'+(k>=0?' and loses the pawn closest to home.':'. Turn over.'));
-    passTurn(g);return true;
+  const pair=a===b,w=nm(g,s)+' rolled '+a+' and '+b;
+  g.dice=[a,b];g.by=s;g.vals=[];g.again=pair;g.freed=false;g.ev={v:g.v+1,t:'roll'};
+  if(pair&&P.some(p=>p<0)){
+    const n=P.filter(p=>p<0).length;P.forEach((p,i)=>{if(p<0)P[i]=0});
+    const hit=rivals(g,s,cellOf(s,0));hit.forEach(([o,i])=>g.pawns[o][i]=-1);
+    g.freed=true;say(g,w+'. '+(n>1?n+' pawns are':'A pawn is')+' out of jail'+(hit.length?', and rivals on the exit go to jail!':'!'));
+    return true;
   }
-  g.vals=a===b&&P.every(p=>p>=0)?[a,a,7-a,7-a]:[a,b];
-  g.blk=[];for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)if(P[i]>=0&&P[i]<HOME&&P[i]===P[j])g.blk.push([i,j]);
-  g.phase='move';
-  say(g,nm(g,s)+' rolled '+a+' and '+b+(legal(g).length?'.':P.some(p=>p<0)&&!P.some(p=>p>=0&&p<HOME)&&!g.vals.includes(5)&&a+b!==5?'. Needs a 5 to bring a pawn out.':', no move.'));
+  if(!P.some(p=>p>=0&&p<HOME)){
+    g.tries=(g.tries||0)+1;const left=3-g.tries;
+    say(g,w+'. Needs doubles'+(left>0?', '+left+(left>1?' tries':' try')+' left.':'. Turn over.'));
+    if(left<=0)passTurn(g);return true;
+  }
+  g.dbl=pair?g.dbl+1:0;
+  if(g.dbl===3){g.phase='gift';g.again=false;say(g,w+'. Three doubles in a row! One pawn goes straight home.');return true}
+  g.vals=[a,b];g.phase='move';say(g,w+'.');
   settle(g);return true;
 }
 function move(g,i,n){
   const m=legal(g).find(m=>m.i===i&&m.n===n);if(!m)return false;
-  const s=g.turn,from=g.pawns[s][i],c=cellOf(s,m.to),caps=[];
-  if(m.to<HOME)for(const[a,b]of occupants(g,c))if(a!==s){g.pawns[a][b]=-1;caps.push([a,b]);g.bon.push(20)}
+  const s=g.turn,from=g.pawns[s][i],caps=m.cap?rivals(g,s,cellOf(s,m.to)):[];
+  caps.forEach(([o,j])=>g.pawns[o][j]=-1);
   g.pawns[s][i]=m.to;
-  if(m.k==='sum')g.vals=[];else{const L=m.k==='b'?g.bon:g.vals;L.splice(L.indexOf(n),1)}
-  if(m.to===HOME)g.bon.push(10);
+  if(m.k==='g')g.vals=[];else g.vals.splice(g.vals.indexOf(n),1);
+  g.phase='move';
   g.ev={v:g.v+1,t:'move',s,i,from,to:m.to,caps};
-  if(caps.length)say(g,nm(g,s)+' captured '+nm(g,caps[0][0])+'! 20-space bonus.');
-  else if(m.to===HOME)say(g,nm(g,s)+' brought a pawn home. 10-space bonus.');
+  if(caps.length)say(g,nm(g,s)+' sent '+[...new Set(caps.map(c=>nm(g,c[0])))].join(' and ')+' to jail!');
+  else if(m.to===HOME)say(g,nm(g,s)+' brought a pawn home.');
   settle(g);return true;
 }
 function botPick(g){
   const s=g.turn;let best=null,bs=-1e9;
   const risk=(p,c)=>{if(p<0||p>63||isSafe(c))return 0;let r=0;g.pawns.forEach((a,o)=>{if(o!==s&&g.seats[o])a.forEach(q=>{if(q>=0)for(let d=1;d<=12;d++)if(q+d<=63&&cellOf(o,q+d)===c)r+=d<7?1:.5})});return r*(8+p*.4)};
+  if(g.phase==='gift')return legal(g).reduce((a,b)=>b.n>a.n?b:a);
   for(const m of legal(g)){
     const p=g.pawns[s][m.i],c=cellOf(s,m.to);let v=m.to*.1+Math.random();
     if(m.to===HOME)v+=40;else{
-      const o=occupants(g,c);
-      if(o.some(x=>x[0]!==s))v+=50+g.pawns[o[0][0]][o[0][1]]*.6;
-      const pair=o.some(x=>x[0]===s);if(pair)v+=10;if(isSafe(c))v+=10;if(!pair)v-=risk(m.to,c);
+      if(m.cap)v+=50+Math.max(...rivals(g,s,c).map(([o,j])=>g.pawns[o][j]))*.6;
+      if(isSafe(c))v+=12;v-=risk(m.to,c);
     }
-    if(p>=0){v+=risk(p,cellOf(s,p));if(isSafe(cellOf(s,p)))v-=8;if(blocked(g,cellOf(s,p)))v-=6}
+    v+=risk(p,cellOf(s,p));if(isSafe(cellOf(s,p)))v-=8;
     if(v>bs){bs=v;best=m}
   }
   return best;
@@ -206,7 +198,7 @@ function spot(s,i,p,pos){
   if(p>=HOME){const[x,y]=turnXY(104+(i-1.5)*7,121,q);return[x,y+3]}
   const c=p>63?pathCell(s,p-64):mainCell((17*s+5+p)%68),k=cellOf(s,p);
   const mates=[];pos.forEach((a,o)=>a.forEach((v,j)=>{if(v>=0&&v<HOME&&cellOf(o,v)===k)mates.push(o*4+j)}));
-  const d=mates.length>1?(mates.indexOf(s*4+i)?4:-4):0;
+  const n=mates.length,d=n>1?(mates.indexOf(s*4+i)-(n-1)/2)*Math.min(8,13/(n-1)):0;
   return[c.x+(c.w>c.h?d:0),c.y+(c.h>c.w?d:0)+3]
 }
 
@@ -293,7 +285,7 @@ async function pump(){
   if(G&&G.status==='over'&&G.ev)[0,1,2,3].forEach(i=>setTimeout(()=>tick(440+i*150,.18),i*140));
 }
 async function hop(e){
-  const step=still?60:e.to-e.from>12?45:110;
+  const step=still?60:e.to-e.from>12?28:110;
   if(e.from<0||still){shown[e.s][e.i]=e.to;draw();tick(520,.08);await wait(step*2)}
   else for(let p=e.from+1;p<=e.to;p++){shown[e.s][e.i]=p;draw();tick(420+p*3,.03);await wait(step)}
   if(e.caps.length){tick(130,.3);await wait(still?50:220)}
@@ -344,7 +336,7 @@ async function enter(code){
   }catch(e){fail(e)}
 }
 function sit(){const name=myName();commit(g=>{if(g.status!=='lobby'||g.seats.some(s=>s&&s.id===pid))return false;const s=[0,2,1,3].find(s=>!g.seats[s]);if(s===undefined)return false;g.seats[s]={id:pid,name}})}
-const botNames=['Asha (bot)','Ravi (bot)','Meera (bot)','Dev (bot)'];
+const botNames=['Camila (bot)','Andrés (bot)','Sofía (bot)','Mateo (bot)'];
 const addBot=()=>commit(g=>{const s=[0,2,1,3].find(s=>!g.seats[s]);if(g.status!=='lobby'||s===undefined)return false;g.seats[s]={id:'bot'+s,name:botNames[s],bot:true}});
 function leaveLocal(){if(ref)ref.off();ref=null;room='';G=null;shown=null;queue=[];sel=null;offline=false;clearTimeout(timer);clearTimeout(stall)}
 async function quit(){
@@ -381,19 +373,19 @@ function ui(rolling){
     if($('name'))$('name').value=had;return;
   }
   const t=G.turn,my=mine(),ms=myMoves(),mc=COLORS[Math.max(0,me())].toLowerCase();let head,ask='',act='';
-  const five=G.vals.includes(5)?'a 5':'a total of 5';
   if(G.status==='over'){head=G.win===me()?'You win!':nm(G,G.win)+' wins!';act=me()>=0?'<button class="go" data-a="again">Play again</button>':''}
   else if(my){head='Your turn';
-    if(G.phase==='roll'){ask=G.again?'You rolled doubles, so you go again.':shown&&shown[t].every(p=>p<0||p===HOME)?'Roll the dice. You need a 5 to bring a pawn out.':'Roll the dice to move.';act=`<button class="go" data-a="roll" ${busy||sending?'disabled':''}>Roll the dice</button>`}
-    else if(!ms.length)ask='';
-    else if(ms[0].to===0){ask=`You rolled ${five}, so you can bring a pawn out onto the board.`;act='<button class="go" data-a="enter">Bring a pawn out</button>'}
-    else{const ns=[...new Set(ms.map(m=>m.n))],many=new Set(ms.map(m=>m.i)).size>1;
-      ask=ms[0].k==='b'?`Bonus! Move one ${mc} pawn ${ns.join(' or ')} spaces.`:sel===null?`Pick a ${mc} pawn to move. Tap one with a white ring.`:'How many spaces should this pawn move?';
-      if(ms[0].k==='b'&&many&&sel===null)ask+=' Tap one with a white ring.';
-      if(sel!==null){act='<div class="row">'+ms.filter(m=>m.i===sel).map(m=>`<button class="go" data-a="mv" data-n="${m.n}">Move ${m.n}</button>`).join('')+'</div>'+(many?'<p class="soft">Or tap a different pawn.</p>':'')}}
+    if(G.phase==='roll'){const out=G.pawns[t].some(p=>p>=0&&p<HOME),left=3-(G.tries||0);
+      ask=G.freed?'Your pawns are out of jail! Roll again to move.':G.again?'You rolled doubles, so you go again.':out?'Roll the dice to move.':`Roll doubles to get your pawns out of jail. ${left===1?'Last try':left+' tries'} this turn.`;
+      act=`<button class="go" data-a="roll" ${busy||sending?'disabled':''}>Roll the dice</button>`}
+    else if(ms.length){const many=new Set(ms.map(m=>m.i)).size>1,gift=ms[0].k==='g',cap=ms[0].cap;
+      ask=gift?`Three doubles in a row! ${many?'Tap the '+mc+' pawn you want to send straight home.':'Your pawn goes straight home.'}`
+        :cap?`You can capture, so you must. ${sel===null?'Tap a pawn with a white ring.':''}`
+        :sel===null?`Pick a ${mc} pawn to move. Tap one with a white ring.`:'How many spaces should this pawn move?';
+      if(sel!==null)act='<div class="row">'+ms.filter(m=>m.i===sel).map(m=>`<button class="go" data-a="mv" data-n="${m.n}">${gift?'Send it home':(cap?'Capture: move ':'Move ')+m.n}</button>`).join('')+'</div>'+(many?'<p class="soft">Or tap a different pawn.</p>':'')}
   }else{head=nm(G,t)+'’s turn';ask=me()<0?'':G.seats[t].bot?'The computer is playing. Your turn is coming up.':'Waiting for '+nm(G,t)+' to play.';if(stalled)act=`<button data-a="nudge">Play this turn for ${esc(nm(G,t))}</button>`}
   const over=G.status==='over',cs=over?G.win:t,who=G.by===null?'':(G.by===me()?'You':nm(G,G.by))+' rolled';
-  const left=G.status==='play'&&G.phase==='move'?[...G.vals,...G.bon.map(b=>'+'+b)]:[];
+  const left=G.status==='play'&&G.phase==='move'?G.vals:[];
   panel.innerHTML=`<div class="turn ${my||over?'you':'wait'}" style="background:${FILL[cs]};color:${cs===2?'#2a1a1f':'#fff'}"><span class="dot" style="background:${FILL[cs]}"></span><h2>${esc(head)}</h2><span>${cs===me()?'You are '+COLORS[cs].toLowerCase():COLORS[cs]}</span></div>${N}${ask?`<p class="ask" aria-live="polite">${esc(ask)}</p>`:''}${act}${G.dice?`<p class="lab">${esc(who)}</p><div id="dice" class="${rolling?'roll':''}">${G.dice.map(dieArt).join('')}${my&&left.length?`<div>Still to use<div class="chips">${left.map(v=>`<span class="chip">${v}</span>`).join('')}</div></div>`:''}</div>`:''}<ul id="log">${G.log.slice(0,3).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>
   ${me()<0?'<p class="soft">You’re watching this game.</p>':''}<div class="row"><button class="sm" data-a="quit">${asked?'Yes, leave the game':'Leave'}</button>${asked?'<button class="sm" data-a="stay">Stay</button>':''}</div>`;
 }
@@ -410,13 +402,12 @@ panel.addEventListener('click',async e=>{
   else if(a==='start')commit(g=>{if(g.status!=='lobby'||g.seats.filter(Boolean).length<2)return false;start(g)});
   else if(a==='again')commit(g=>{if(g.status!=='over')return false;start(g)},G.v);
   else if(a==='roll')doRoll();
-  else if(a==='enter'){const m=myMoves()[0];if(m)doMove(m.i,m.n)}
   else if(a==='mv')doMove(sel,+b.dataset.n);
   else if(a==='nudge')commit(autoStep,G.v);
   else if(a==='stay')ui();
   else if(a==='quit')quit();
   else if(a==='share'){const url=location.href.split('#')[0]+'#'+room;
-    try{if(navigator.share)await navigator.share({title:'Pachisi Online',text:'Join my game. Code: '+room,url});else{await navigator.clipboard.writeText(url);note='Link copied. Send it to your players.';ui()}}
+    try{if(navigator.share)await navigator.share({title:'Parqués Online',text:'Join my game. Code: '+room,url});else{await navigator.clipboard.writeText(url);note='Link copied. Send it to your players.';ui()}}
     catch(x){if(x.name!=='AbortError'){note='Send players this link: '+url;ui()}}}
 });
 panel.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='code')panel.querySelector('.join button').click()});
