@@ -41,6 +41,10 @@ p{margin:0}.soft{color:var(--soft);font-size:16px}
 @keyframes tumble{0%{transform:translateY(-22px) rotate(-200deg)}60%{transform:translateY(3px) rotate(14deg)}100%{transform:none}}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{background:var(--cloth);color:var(--dark);font-weight:700;border-radius:8px;padding:3px 10px}
+.turn{display:flex;align-items:center;gap:12px;border-radius:14px;padding:10px 16px;font-size:18px;border:3px solid transparent}
+.turn.you{border-color:#fff}.turn.wait{background:#07302f!important;color:var(--soft)!important}
+.turn h2{flex:1}.ask{font-size:20px;line-height:1.35;font-weight:600}
+.lab{font-size:16px;color:var(--soft);margin-bottom:-6px}
 #log{margin:0;padding:0;list-style:none;color:var(--soft);font-size:16px}
 #log li:first-child{color:var(--ink)}
 dialog{background:var(--cloth);color:var(--dark);border:0;border-radius:18px;max-width:560px;width:calc(100% - 32px);max-height:85dvh;padding:20px}
@@ -142,7 +146,7 @@ function roll(g,a,b){
   g.vals=a===b&&P.every(p=>p>=0)?[a,a,7-a,7-a]:[a,b];
   g.blk=[];for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)if(P[i]>=0&&P[i]<HOME&&P[i]===P[j])g.blk.push([i,j]);
   g.phase='move';
-  say(g,nm(g,s)+' rolled '+a+' and '+b+(legal(g).length?'.':', no move.'));
+  say(g,nm(g,s)+' rolled '+a+' and '+b+(legal(g).length?'.':P.some(p=>p<0)&&!P.some(p=>p>=0&&p<HOME)&&!g.vals.includes(5)&&a+b!==5?'. Needs a 5 to bring a pawn out.':', no move.'));
   settle(g);return true;
 }
 function move(g,i,n){
@@ -232,7 +236,8 @@ const pawnArt=(s,can,on)=>`<ellipse cx="1.6" cy="1.2" rx="5.2" ry="2.3" fill="#0
 const DEMO=[[-1,-1,9,30],[-1,4,4,41],[-1,-1,20,66],[-1,12,33,71]];
 function draw(){
   art();
-  const pos=shown||DEMO,ms=myMoves(),can=new Set(ms.map(m=>m.i)),L=[];
+  const pos=shown||DEMO,ms=myMoves();if(sel===null&&new Set(ms.map(m=>m.i)).size===1)sel=ms[0].i;
+  const can=new Set(ms.map(m=>m.i)),L=[];
   pos.forEach((a,s)=>{if(!G||G.seats[s])a.forEach((p,i)=>{const[x,y]=spot(s,i,p,G?pos.map((v,o)=>G.seats[o]?v:[]):pos);L.push({s,i,x,y})})});
   L.sort((a,b)=>a.y-b.y);
   $('pawns').innerHTML=L.map(o=>{const c=o.s===me()&&can.has(o.i);return`<g class="pawn${c?' can':''}" id="p${o.s}${o.i}" transform="translate(${o.x} ${o.y})"${c?` tabindex="0" role="button" aria-label="Move pawn ${o.i+1}" data-i="${o.i}"`:''}>${pawnArt(o.s,c,c&&sel===o.i)}</g>`}).join('');
@@ -375,14 +380,21 @@ function ui(rolling){
     <button data-a="quit">Leave</button>`;
     if($('name'))$('name').value=had;return;
   }
-  const t=G.turn,my=mine(),ms=myMoves();let head,act='';
+  const t=G.turn,my=mine(),ms=myMoves(),mc=COLORS[Math.max(0,me())].toLowerCase();let head,ask='',act='';
+  const five=G.vals.includes(5)?'a 5':'a total of 5';
   if(G.status==='over'){head=G.win===me()?'You win!':nm(G,G.win)+' wins!';act=me()>=0?'<button class="go" data-a="again">Play again</button>':''}
-  else if(my&&G.phase==='roll'){head=G.again?'Doublet! Roll again':'Your turn';act=`<button class="go" data-a="roll" ${busy||sending?'disabled':''}>Roll the dice</button>`}
-  else if(my){const bonus=ms[0]?.k==='b',en=ms[0]?.to===0;head=en?'Tap a pawn to enter it':bonus?'Bonus: move a pawn '+[...new Set(ms.map(m=>m.n))].join(' or '):sel===null?'Tap a glowing pawn':'How far?';
-    if(sel!==null)act='<div class="row">'+ms.filter(m=>m.i===sel).map(m=>`<button class="go" data-a="mv" data-n="${m.n}">Move ${m.n}</button>`).join('')+'</div>'}
-  else{head=nm(G,t)+'’s turn';if(stalled)act=`<button data-a="nudge">Play this turn for ${esc(nm(G,t))}</button>`}
+  else if(my){head='Your turn';
+    if(G.phase==='roll'){ask=G.again?'You rolled doubles, so you go again.':shown&&shown[t].every(p=>p<0||p===HOME)?'Roll the dice. You need a 5 to bring a pawn out.':'Roll the dice to move.';act=`<button class="go" data-a="roll" ${busy||sending?'disabled':''}>Roll the dice</button>`}
+    else if(!ms.length)ask='';
+    else if(ms[0].to===0){ask=`You rolled ${five}, so you can bring a pawn out onto the board.`;act='<button class="go" data-a="enter">Bring a pawn out</button>'}
+    else{const ns=[...new Set(ms.map(m=>m.n))],many=new Set(ms.map(m=>m.i)).size>1;
+      ask=ms[0].k==='b'?`Bonus! Move one ${mc} pawn ${ns.join(' or ')} spaces.`:sel===null?`Pick a ${mc} pawn to move. Tap one with a white ring.`:'How many spaces should this pawn move?';
+      if(ms[0].k==='b'&&many&&sel===null)ask+=' Tap one with a white ring.';
+      if(sel!==null){act='<div class="row">'+ms.filter(m=>m.i===sel).map(m=>`<button class="go" data-a="mv" data-n="${m.n}">Move ${m.n}</button>`).join('')+'</div>'+(many?'<p class="soft">Or tap a different pawn.</p>':'')}}
+  }else{head=nm(G,t)+'’s turn';ask=me()<0?'':G.seats[t].bot?'The computer is playing. Your turn is coming up.':'Waiting for '+nm(G,t)+' to play.';if(stalled)act=`<button data-a="nudge">Play this turn for ${esc(nm(G,t))}</button>`}
+  const over=G.status==='over',cs=over?G.win:t,who=G.by===null?'':(G.by===me()?'You':nm(G,G.by))+' rolled';
   const left=G.status==='play'&&G.phase==='move'?[...G.vals,...G.bon.map(b=>'+'+b)]:[];
-  panel.innerHTML=`<h2 aria-live="polite">${esc(head)}</h2>${N}<div id="dice" class="${rolling?'roll':''}">${(G.dice||[5,5]).map(dieArt).join('')}<div class="chips">${left.map(v=>`<span class="chip">${v}</span>`).join('')}</div></div>${act}<ul id="log">${G.log.slice(0,3).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>
+  panel.innerHTML=`<div class="turn ${my||over?'you':'wait'}" style="background:${FILL[cs]};color:${cs===2?'#2a1a1f':'#fff'}"><span class="dot" style="background:${FILL[cs]}"></span><h2>${esc(head)}</h2><span>${cs===me()?'You are '+COLORS[cs].toLowerCase():COLORS[cs]}</span></div>${N}${ask?`<p class="ask" aria-live="polite">${esc(ask)}</p>`:''}${act}${G.dice?`<p class="lab">${esc(who)}</p><div id="dice" class="${rolling?'roll':''}">${G.dice.map(dieArt).join('')}${my&&left.length?`<div>Still to use<div class="chips">${left.map(v=>`<span class="chip">${v}</span>`).join('')}</div></div>`:''}</div>`:''}<ul id="log">${G.log.slice(0,3).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>
   ${me()<0?'<p class="soft">You’re watching this game.</p>':''}<div class="row"><button class="sm" data-a="quit">${asked?'Yes, leave the game':'Leave'}</button>${asked?'<button class="sm" data-a="stay">Stay</button>':''}</div>`;
 }
 panel.addEventListener('click',async e=>{
@@ -398,6 +410,7 @@ panel.addEventListener('click',async e=>{
   else if(a==='start')commit(g=>{if(g.status!=='lobby'||g.seats.filter(Boolean).length<2)return false;start(g)});
   else if(a==='again')commit(g=>{if(g.status!=='over')return false;start(g)},G.v);
   else if(a==='roll')doRoll();
+  else if(a==='enter'){const m=myMoves()[0];if(m)doMove(m.i,m.n)}
   else if(a==='mv')doMove(sel,+b.dataset.n);
   else if(a==='nudge')commit(autoStep,G.v);
   else if(a==='stay')ui();
